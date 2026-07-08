@@ -1,0 +1,30 @@
+version: '3.8'
+
+services:
+  api-juegos:
+    build: ./api-juegos
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+
+  api-usuarios:
+    build: ./api-usuarios
+    ports:
+      - "3001:3001"
+    environment:
+      - PORT=3001
+
+  api-resenas:
+    build: ./api-resenas
+    ports:
+      - "3002:3002"
+    environment:
+      - PORT=3002
+      # Dentro de la red de Docker Compose, cada servicio se alcanza
+      # por su NOMBRE (api-juegos, api-usuarios), no por localhost
+      - URL_API_JUEGOS=http://api-juegos:3000
+      - URL_API_USUARIOS=http://api-usuarios:3001
+    depends_on:
+      - api-juegos
+      - api-usuarios
