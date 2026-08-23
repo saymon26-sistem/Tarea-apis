@@ -5,6 +5,15 @@ const app = express();
 // Middleware: le dice a Express que lea el cuerpo de las peticiones como JSON
 app.use(express.json());
 
+// CORS: permite que un cliente HTML/JS externo (bono: cliente que consume las APIs) consuma este servicio
+app.use((req, res, next) => {
+    res.header('Access-Control-Allow-Origin', '*');
+    res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+    res.header('Access-Control-Allow-Headers', 'Content-Type');
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+    next();
+});
+
 // ─── DATOS DE EJEMPLO ────────────────────────────────────────────
 // Dominio: videojuegos
 let juegos = [
