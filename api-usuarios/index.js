@@ -5,6 +5,15 @@ const app = express();
 
 app.use(express.json());
 
+// CORS: permite que un cliente HTML/JS externo (bono: cliente que consume las APIs) consuma este servicio
+app.use((req, res, next) => {
+    res.header('Access-Control-Allow-Origin', '*');
+    res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+    res.header('Access-Control-Allow-Headers', 'Content-Type');
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+    next();
+});
+
 let usuarios = [
   { id: 1, nombre: 'Simon Hurtado', email: 'simon@example.com', fechaRegistro: '2024-01-10' },
   { id: 2, nombre: 'Laura Gomez', email: 'laura@example.com', fechaRegistro: '2024-03-22' },
