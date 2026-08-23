@@ -6,6 +6,15 @@ const app = express();
 
 app.use(express.json());
 
+// CORS: permite que un cliente HTML/JS externo (bono: cliente que consume las APIs) consuma este servicio
+app.use((req, res, next) => {
+    res.header('Access-Control-Allow-Origin', '*');
+    res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+    res.header('Access-Control-Allow-Headers', 'Content-Type');
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+    next();
+});
+
 // URLs de los otros microservicios, leídas del .env
 // Local: http://localhost:3000 / http://localhost:3001
 // Docker Compose: http://api-juegos:3000 / http://api-usuarios:3001
