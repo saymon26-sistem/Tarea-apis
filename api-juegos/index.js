@@ -1,18 +1,16 @@
 // index.js
 const express = require('express');
+const { MAX_REGISTROS, cors, exigirApiKey, limitador, parsearId, manejarErrores } = require('./seguridad');
 const app = express();
 
-// Middleware: le dice a Express que lea el cuerpo de las peticiones como JSON
-app.use(express.json());
+// CORS: solo los orígenes de CORS_ORIGINS (cliente HTML/JS externo) pueden consumir este servicio
+app.use(cors);
 
-// CORS: permite que un cliente HTML/JS externo (bono: cliente que consume las APIs) consuma este servicio
-app.use((req, res, next) => {
-    res.header('Access-Control-Allow-Origin', '*');
-    res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
-    res.header('Access-Control-Allow-Headers', 'Content-Type');
-    if (req.method === 'OPTIONS') return res.sendStatus(204);
-    next();
-});
+// Límite de peticiones por IP
+app.use(limitador);
+
+// Middleware: le dice a Express que lea el cuerpo de las peticiones como JSON (máx. 10kb)
+app.use(express.json({ limit: '10kb' }));
 
 // ─── DATOS DE EJEMPLO ────────────────────────────────────────────
 // Dominio: videojuegos
@@ -37,7 +35,8 @@ app.get('/juegos', (req, res) => {
 // GET /juegos/:id
 // :id es un parámetro dinámico en la URL
 app.get('/juegos/:id', (req, res) => {
-  const id = parseInt(req.params.id);
+  const id = parsearId(req.params.id);
+  if (id === null) return res.status(400).json({ error: 'El id debe ser un entero positivo' });
   const juego = juegos.find(j => j.id === id);
 
   if (!juego) {
@@ -49,8 +48,12 @@ app.get('/juegos/:id', (req, res) => {
 
 // POST /juegos
 // El cuerpo de la petición (req.body) debe ser un JSON con los campos del nuevo registro
-app.post('/juegos', (req, res) => {
-  const { titulo, genero, año, plataforma, disponible } = req.body;
+app.post('/juegos', exigirApiKey, (req, res) => {
+  const { titulo, genero, año, plataforma, disponible } = req.body || {};
+
+  if (juegos.length >= MAX_REGISTROS) {
+    return res.status(507).json({ error: `Almacenamiento lleno: máximo ${MAX_REGISTROS} registros` });
+  }
 
   // Validación mínima: los campos obligatorios deben existir
   if (!titulo || !genero) {
@@ -74,15 +77,16 @@ app.post('/juegos', (req, res) => {
 
 // PUT /juegos/:id
 // Reemplaza completamente el registro con los datos enviados en el body
-app.put('/juegos/:id', (req, res) => {
-  const id = parseInt(req.params.id);
+app.put('/juegos/:id', exigirApiKey, (req, res) => {
+  const id = parsearId(req.params.id);
+  if (id === null) return res.status(400).json({ error: 'El id debe ser un entero positivo' });
   const index = juegos.findIndex(j => j.id === id);
 
   if (index === -1) {
     return res.status(404).json({ error: `No se encontró el juego con id ${id}` });
   }
 
-  const { titulo, genero, año, plataforma, disponible } = req.body;
+  const { titulo, genero, año, plataforma, disponible } = req.body || {};
 
   if (!titulo || !genero) {
     return res.status(400).json({ error: 'Los campos titulo y genero son obligatorios' });
@@ -95,8 +99,9 @@ app.put('/juegos/:id', (req, res) => {
 });
 
 // DELETE /juegos/:id
-app.delete('/juegos/:id', (req, res) => {
-  const id = parseInt(req.params.id);
+app.delete('/juegos/:id', exigirApiKey, (req, res) => {
+  const id = parsearId(req.params.id);
+  if (id === null) return res.status(400).json({ error: 'El id debe ser un entero positivo' });
   const index = juegos.findIndex(j => j.id === id);
 
   if (index === -1) {
@@ -108,6 +113,9 @@ app.delete('/juegos/:id', (req, res) => {
   // 200 con el objeto eliminado para confirmar qué se borró
   res.json({ mensaje: 'Registro eliminado', eliminado });
 });
+
+// Manejador central de errores (debe ir después de las rutas)
+app.use(manejarErrores);
 
 app.listen(PORT, () => {
   console.log(`API corriendo en http://localhost:${PORT}`);

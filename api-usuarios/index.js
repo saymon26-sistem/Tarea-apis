@@ -1,18 +1,16 @@
 // api-usuarios/index.js
 // Microservicio independiente: SOLO conoce sobre "usuarios"
 const express = require('express');
+const { MAX_REGISTROS, cors, exigirApiKey, limitador, parsearId, manejarErrores } = require('./seguridad');
 const app = express();
 
-app.use(express.json());
+// CORS: solo los orígenes de CORS_ORIGINS pueden consumir este servicio
+app.use(cors);
 
-// CORS: permite que un cliente HTML/JS externo (bono: cliente que consume las APIs) consuma este servicio
-app.use((req, res, next) => {
-    res.header('Access-Control-Allow-Origin', '*');
-    res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
-    res.header('Access-Control-Allow-Headers', 'Content-Type');
-    if (req.method === 'OPTIONS') return res.sendStatus(204);
-    next();
-});
+// Límite de peticiones por IP
+app.use(limitador);
+
+app.use(express.json({ limit: '10kb' }));
 
 let usuarios = [
   { id: 1, nombre: 'Simon Hurtado', email: 'simon@example.com', fechaRegistro: '2024-01-10' },
@@ -27,14 +25,18 @@ app.get('/usuarios', (req, res) => {
 });
 
 app.get('/usuarios/:id', (req, res) => {
-  const id = parseInt(req.params.id);
+  const id = parsearId(req.params.id);
+  if (id === null) return res.status(400).json({ error: 'El id debe ser un entero positivo' });
   const usuario = usuarios.find(u => u.id === id);
   if (!usuario) return res.status(404).json({ error: `No se encontró el usuario con id ${id}` });
   res.json(usuario);
 });
 
-app.post('/usuarios', (req, res) => {
-  const { nombre, email } = req.body;
+app.post('/usuarios', exigirApiKey, (req, res) => {
+  const { nombre, email } = req.body || {};
+  if (usuarios.length >= MAX_REGISTROS) {
+    return res.status(507).json({ error: `Almacenamiento lleno: máximo ${MAX_REGISTROS} registros` });
+  }
   if (!nombre || !email) {
     return res.status(400).json({ error: 'Los campos nombre y email son obligatorios' });
   }
@@ -48,12 +50,13 @@ app.post('/usuarios', (req, res) => {
   res.status(201).json(nuevoUsuario);
 });
 
-app.put('/usuarios/:id', (req, res) => {
-  const id = parseInt(req.params.id);
+app.put('/usuarios/:id', exigirApiKey, (req, res) => {
+  const id = parsearId(req.params.id);
+  if (id === null) return res.status(400).json({ error: 'El id debe ser un entero positivo' });
   const index = usuarios.findIndex(u => u.id === id);
   if (index === -1) return res.status(404).json({ error: `No se encontró el usuario con id ${id}` });
 
-  const { nombre, email, fechaRegistro } = req.body;
+  const { nombre, email, fechaRegistro } = req.body || {};
   if (!nombre || !email) {
     return res.status(400).json({ error: 'Los campos nombre y email son obligatorios' });
   }
@@ -61,13 +64,17 @@ app.put('/usuarios/:id', (req, res) => {
   res.json(usuarios[index]);
 });
 
-app.delete('/usuarios/:id', (req, res) => {
-  const id = parseInt(req.params.id);
+app.delete('/usuarios/:id', exigirApiKey, (req, res) => {
+  const id = parsearId(req.params.id);
+  if (id === null) return res.status(400).json({ error: 'El id debe ser un entero positivo' });
   const index = usuarios.findIndex(u => u.id === id);
   if (index === -1) return res.status(404).json({ error: `No se encontró el usuario con id ${id}` });
   const eliminado = usuarios.splice(index, 1)[0];
   res.json({ mensaje: 'Registro eliminado', eliminado });
 });
+
+// Manejador central de errores (debe ir después de las rutas)
+app.use(manejarErrores);
 
 app.listen(PORT, () => {
   console.log(`api-usuarios corriendo en http://localhost:${PORT}`);
