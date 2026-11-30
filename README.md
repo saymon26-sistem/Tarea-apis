@@ -43,6 +43,44 @@ cd api-resenas && npm install && npm start
 En este caso, `api-resenas` necesita un archivo `.env` (ver `.env.example` en esa carpeta)
 apuntando a `http://localhost:3000` y `http://localhost:3001`.
 
+## Seguridad: configurar `.env` y API key
+
+`POST`, `PUT` y `DELETE` exigen el header `x-api-key`; los `GET` son públicos.
+Si `API_KEY` no está definida o tiene menos de 16 caracteres, esas rutas responden `503` (falla cerrado).
+
+1. Crea un archivo `.env` en la raíz del proyecto (junto a `docker-compose.yml`; Docker Compose lo lee
+   y no se sube a git) con este contenido, reemplazando `CAMBIAME` por una clave aleatoria tuya:
+
+   ```
+   API_KEY=CAMBIAME
+   CORS_ORIGINS=http://localhost:5500,http://127.0.0.1:5500
+   ```
+
+   `CAMBIAME` es intencionalmente corta: si la dejas tal cual, las escrituras responden `503`.
+   Genera una clave segura con:
+
+   ```
+   node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"
+   ```
+
+   Si falta `API_KEY`, `docker compose up` falla al arrancar con un mensaje claro.
+   Sin Docker, define `API_KEY` y `CORS_ORIGINS` como variables de entorno de cada servicio.
+2. `CORS_ORIGINS` lista los orígenes del cliente web permitidos (separados por coma).
+3. Los puertos solo se publican en `127.0.0.1`. Límites: 100 peticiones/min por IP (`429`),
+   cuerpo máx. 10kb (`413`), máx. 1000 registros por servicio (`507`).
+
+En Postman: pestaña Headers → `x-api-key` = tu clave. En fetch:
+
+```js
+fetch('http://localhost:3000/juegos', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'x-api-key': 'tu-clave' },
+  body: JSON.stringify({ titulo: 'Hades', genero: 'Roguelike' }),
+});
+```
+
+> Si el cliente web es público, la clave quedaría visible en el navegador: úsala solo en entornos de práctica.
+
 ## Endpoints principales
 
 - `GET /juegos` `/usuarios` `/resenas` → listar todos
